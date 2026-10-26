@@ -9,6 +9,11 @@ pub struct PlanCost {
     pub plan_type: String,
     pub startup_cost: f64,
     pub total_cost: f64,
+    pub relpages: f64,
+    pub reltuples: f64,
+    pub seq_page_cost: f64,
+    pub cpu_tuple_cost: f64,
+    pub cpu_operator_cost: f64,
 }
 
 #[derive(Debug)]
@@ -45,7 +50,12 @@ impl From<tokio_postgres::Error> for ExplainPlanError {
 ///
 /// `sql` is sent to PostgreSQL as SQL text and must come from a trusted source.
 /// The query is planned but not executed because `ANALYZE` is not requested.
-pub async fn explain_plan_cost(client: &Client, sql: &str) -> Result<PlanCost, ExplainPlanError> {
+pub async fn explain_plan_cost(
+    client: &Client,
+    sql: &str,
+    schema: &str,
+    table: &str,
+) -> Result<PlanCost, ExplainPlanError> {
     let statement = format!("EXPLAIN (FORMAT JSON) {sql}");
     let row = client.query_one(&statement, &[]).await?;
     let document: Value = row.try_get(0)?;
@@ -69,9 +79,32 @@ pub async fn explain_plan_cost(client: &Client, sql: &str) -> Result<PlanCost, E
         .and_then(Value::as_f64)
         .ok_or(ExplainPlanError::MissingField("Total Cost"))?;
 
+    let planner_inputs = client
+        .query_one(
+            "
+            SELECT
+                c.relpages::double precision AS relpages,
+                c.reltuples::double precision AS reltuples,
+                current_setting('seq_page_cost')::double precision AS seq_page_cost,
+                current_setting('cpu_tuple_cost')::double precision AS cpu_tuple_cost,
+                current_setting('cpu_operator_cost')::double precision AS cpu_operator_cost
+            FROM pg_catalog.pg_class AS c
+            JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+            WHERE n.nspname = $1
+              AND c.relname = $2
+            ",
+            &[&schema, &table],
+        )
+        .await?;
+
     Ok(PlanCost {
         plan_type,
         startup_cost,
         total_cost,
+        relpages: planner_inputs.try_get("relpages")?,
+        reltuples: planner_inputs.try_get("reltuples")?,
+        seq_page_cost: planner_inputs.try_get("seq_page_cost")?,
+        cpu_tuple_cost: planner_inputs.try_get("cpu_tuple_cost")?,
+        cpu_operator_cost: planner_inputs.try_get("cpu_operator_cost")?,
     })
 }

@@ -1,5 +1,4 @@
-mod lib;
-use lib::explain_plan_cost;
+use ray_extractor::explain_plan_cost;
 use std::error::Error;
 use tokio_postgres::{Client, NoTls};
 
@@ -51,7 +50,13 @@ cpu costs {}  all phys costs are {}\n",
 async fn seq_scan_exp_001(client: &Client) -> Result<(), Box<dyn Error>> {
     let ours = seq_scan_cost();
 
-    let plan = explain_plan_cost(&client, "SELECT * FROM postgres_air.flight").await?;
+    let plan = explain_plan_cost(
+        &client,
+        "SELECT * FROM postgres_air.flight",
+        "postgres_air",
+        "flight",
+    )
+    .await?;
     let theirs = plan.total_cost;
     println!("type:  {}, total cost: {}", plan.plan_type, theirs);
     assert!(
@@ -65,6 +70,8 @@ async fn seq_scan_with_where(client: &Client) -> Result<(), Box<dyn Error>> {
     let plan = explain_plan_cost(
         &client,
         "SELECT * FROM postgres_air.flight WHERE departure_airport = 'JFK'",
+        "postgres_air",
+        "flight",
     )
     .await?;
     let theirs = plan.total_cost;
