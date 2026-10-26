@@ -53,3 +53,20 @@ FROM pg_class
 WHERE oid = 'postgres_air.flight'::regclass;
 
 SHOW cpu_tuple_cost;
+
+
+EXPLAIN
+SELECT *
+FROM postgres_air.flight;
+
+
+EXPLAIN
+SELECT *
+FROM postgres_air.flight
+WHERE departure_airport = 'JFK';
+
+
+DROP INDEX postgres_air.flight_departure_airport_idx;
+
+
+SET max_parallel_workers_per_gather = 0;

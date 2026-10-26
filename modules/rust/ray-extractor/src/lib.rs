@@ -1,4 +1,77 @@
-//! Reusable PostgreSQL observation and cost-model components.
+use std::error::Error;
+use std::fmt::{Display, Formatter};
 
-pub mod catalog;
-pub mod cost;
+use serde_json::Value;
+use tokio_postgres::Client;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanCost {
+    pub plan_type: String,
+    pub startup_cost: f64,
+    pub total_cost: f64,
+}
+
+#[derive(Debug)]
+pub enum ExplainPlanError {
+    Database(tokio_postgres::Error),
+    MissingField(&'static str),
+}
+
+impl Display for ExplainPlanError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Database(error) => write!(formatter, "PostgreSQL error: {error}"),
+            Self::MissingField(field) => write!(formatter, "EXPLAIN JSON has no {field}"),
+        }
+    }
+}
+
+impl Error for ExplainPlanError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Database(error) => Some(error),
+            Self::MissingField(_) => None,
+        }
+    }
+}
+
+impl From<tokio_postgres::Error> for ExplainPlanError {
+    fn from(error: tokio_postgres::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+/// Returns the root plan node and PostgreSQL's estimated startup and total costs.
+///
+/// `sql` is sent to PostgreSQL as SQL text and must come from a trusted source.
+/// The query is planned but not executed because `ANALYZE` is not requested.
+pub async fn explain_plan_cost(client: &Client, sql: &str) -> Result<PlanCost, ExplainPlanError> {
+    let statement = format!("EXPLAIN (FORMAT JSON) {sql}");
+    let row = client.query_one(&statement, &[]).await?;
+    let document: Value = row.try_get(0)?;
+
+    let plan = document
+        .get(0)
+        .and_then(|root| root.get("Plan"))
+        .ok_or(ExplainPlanError::MissingField("Plan"))?;
+
+    let plan_type = plan
+        .get("Node Type")
+        .and_then(Value::as_str)
+        .ok_or(ExplainPlanError::MissingField("Node Type"))?
+        .to_owned();
+    let startup_cost = plan
+        .get("Startup Cost")
+        .and_then(Value::as_f64)
+        .ok_or(ExplainPlanError::MissingField("Startup Cost"))?;
+    let total_cost = plan
+        .get("Total Cost")
+        .and_then(Value::as_f64)
+        .ok_or(ExplainPlanError::MissingField("Total Cost"))?;
+
+    Ok(PlanCost {
+        plan_type,
+        startup_cost,
+        total_cost,
+    })
+}
