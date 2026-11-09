@@ -1,9 +1,9 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
+use serde::Deserialize;
 use serde_json::Value;
 use tokio_postgres::Client;
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlanCost {
     pub plan_type: String,
@@ -16,6 +16,29 @@ pub struct PlanCost {
     pub cpu_operator_cost: f64,
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PlanType {
+    #[serde(rename = "Node Type")]
+    pub node_type: String,
+    #[serde(rename = "Startup Cost")]
+    pub startup_cost: f64,
+    #[serde(rename = "Total Cost")]
+    pub total_cost: f64,
+    #[serde(rename = "Plan Rows")]
+    pub plan_rows: i64,
+    #[serde(rename = "Plan Width")]
+    pub plan_width: i64,
+    #[serde(rename = "Relation Name")]
+    pub relation_name: Option<String>,
+    #[serde(rename = "Index Name")]
+    pub index_name: Option<String>,
+    #[serde(rename = "Index Cond")]
+    pub index_cond: Option<String>,
+    #[serde(rename = "Recheck Cond")]
+    pub recheck_cond: Option<String>,
+    #[serde(rename = "Plans", default)]
+    pub plans: Vec<PlanType>,
+}
 #[derive(Debug)]
 pub enum ExplainPlanError {
     Database(tokio_postgres::Error),
@@ -50,6 +73,11 @@ impl From<tokio_postgres::Error> for ExplainPlanError {
 ///
 /// `sql` is sent to PostgreSQL as SQL text and must come from a trusted source.
 /// The query is planned but not executed because `ANALYZE` is not requested.
+pub async fn execute_cmd(client: &Client, sql: &str) -> Result<(), tokio_postgres::Error> {
+    client.execute(sql, &[]).await?;
+    Ok(())
+}
+
 pub async fn explain_plan_cost(
     client: &Client,
     sql: &str,

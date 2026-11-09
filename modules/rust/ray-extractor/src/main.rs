@@ -1,3 +1,4 @@
+use ray_extractor::execute_cmd;
 use ray_extractor::explain_plan_cost;
 use std::error::Error;
 use tokio_postgres::{Client, NoTls};
@@ -67,6 +68,7 @@ async fn seq_scan_exp_001(client: &Client) -> Result<(), Box<dyn Error>> {
 }
 
 async fn seq_scan_with_where(client: &Client) -> Result<(), Box<dyn Error>> {
+    let ours = seq_scan_cost();
     let plan = explain_plan_cost(
         &client,
         "SELECT * FROM postgres_air.flight WHERE departure_airport = 'JFK'",
@@ -75,15 +77,57 @@ async fn seq_scan_with_where(client: &Client) -> Result<(), Box<dyn Error>> {
     )
     .await?;
     let theirs = plan.total_cost;
-    println!("type: {}, total cost: {}", plan.plan_type, theirs);
+    println!(
+        "seq scan with where: ours ={} cpu operator costs {} cpu tuple cost {} reltuples {}, our total cost is ",
+        ours, plan.cpu_operator_cost, plan.cpu_tuple_cost, plan.reltuples,
+    );
+    println!(
+        "seq scan with where: theirs = type: {}, total cost: {}",
+        plan.plan_type, theirs
+    );
+    assert!(
+        (ours + plan.reltuples * plan.cpu_operator_cost - theirs).abs() < 0.01,
+        "don't match"
+    );
+    Ok(())
+}
+
+async fn create_index(client: &Client) -> Result<(), Box<dyn Error>> {
+    execute_cmd(
+        &client,
+        "CREATE INDEX IF NOT EXISTS flight_departure_airport_idx
+ON postgres_air.flight(departure_airport);",
+    )
+    .await?;
+    println!("Index created");
+    Ok(())
+}
+
+async fn drop_index(client: &Client) -> Result<(), Box<dyn Error>> {
+    execute_cmd(
+        &client,
+        " DROP INDEX if exists postgres_air.flight_departure_airport_idx",
+    )
+    .await?;
+    println!("Index deleted");
+    Ok(())
+}
+
+async fn unset_parallel(client: &Client) -> Result<(), Box<dyn Error>> {
+    execute_cmd(&client, " SET max_parallel_workers_per_gather = 0").await?;
+    println!("parallel set to 0");
     Ok(())
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let client = connect_database().await?;
-
+    unset_parallel(&client).await?;
+    drop_index(&client).await?;
     seq_scan_exp_001(&client).await?;
     seq_scan_with_where(&client).await?;
+    create_index(&client).await?;
+    seq_scan_with_where(&client).await?;
+    drop_index(&client).await?;
     Ok(())
 }
