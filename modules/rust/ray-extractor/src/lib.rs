@@ -6,9 +6,7 @@ use serde_json::Value;
 use tokio_postgres::Client;
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlanCost {
-    pub plan_type: String,
-    pub startup_cost: f64,
-    pub total_cost: f64,
+    pub plan_type: PlanType,
     pub relpages: f64,
     pub reltuples: f64,
     pub seq_page_cost: f64,
@@ -83,7 +81,7 @@ pub async fn explain_plan_cost(
     sql: &str,
     schema: &str,
     table: &str,
-) -> Result<PlanCost, ExplainPlanError> {
+) -> Result<PlanCost, Box<dyn Error>> {
     let statement = format!("EXPLAIN (FORMAT JSON) {sql}");
     let row = client.query_one(&statement, &[]).await?;
     let document: Value = row.try_get(0)?;
@@ -92,20 +90,7 @@ pub async fn explain_plan_cost(
         .get(0)
         .and_then(|root| root.get("Plan"))
         .ok_or(ExplainPlanError::MissingField("Plan"))?;
-
-    let plan_type = plan
-        .get("Node Type")
-        .and_then(Value::as_str)
-        .ok_or(ExplainPlanError::MissingField("Node Type"))?
-        .to_owned();
-    let startup_cost = plan
-        .get("Startup Cost")
-        .and_then(Value::as_f64)
-        .ok_or(ExplainPlanError::MissingField("Startup Cost"))?;
-    let total_cost = plan
-        .get("Total Cost")
-        .and_then(Value::as_f64)
-        .ok_or(ExplainPlanError::MissingField("Total Cost"))?;
+    let pt = PlanType::deserialize(plan)?;
 
     let planner_inputs = client
         .query_one(
@@ -126,9 +111,7 @@ pub async fn explain_plan_cost(
         .await?;
 
     Ok(PlanCost {
-        plan_type,
-        startup_cost,
-        total_cost,
+        plan_type: pt,
         relpages: planner_inputs.try_get("relpages")?,
         reltuples: planner_inputs.try_get("reltuples")?,
         seq_page_cost: planner_inputs.try_get("seq_page_cost")?,
