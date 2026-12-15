@@ -2,4 +2,5 @@
 resolver = "3"
 members = [
     "modules/rust/ray-extractor",
+    "ray_extension"	,
 ]
