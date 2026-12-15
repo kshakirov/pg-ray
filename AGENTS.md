@@ -2,9 +2,9 @@
 
 ## Project overview
 
-`pg-ray` is a Rust workspace for analyzing PostgreSQL cost-based planner decisions,
-I/O locality, and query predicate behavior. The current workspace member is
-`modules/rust/ray-extractor`.
+`pg-ray` researches specialized execution inside PostgreSQL. The primary
+track is the Rust/pgrx extension `ray_extension`; the parallel measurement
+track is `modules/rust/ray-extractor`.
 
 ## Repository map
 
@@ -12,7 +12,11 @@ I/O locality, and query predicate behavior. The current workspace member is
 - `РЕГЛАМЕНТ ОБЩЕНИЯ.md` — authoritative collaboration and communication rules.
 - `МАНИФЕСТ ОККАМА И МАКСЕНТА.md` — epistemological and inference principles.
 - `Cargo.toml` — Rust workspace definition.
+- `ray_extension/` — specialized PostgreSQL execution experiments.
 - `modules/rust/ray-extractor/` — PostgreSQL metadata extractor.
+- `docs/architecture_overview.md` — architecture and the two research tracks.
+- `docs/ROADMAP.md` — research program.
+- `docs/WIKI.md` — documentation conventions and Wiki navigation.
 - `docs/adr/` — canonical architecture decision records.
 - `context/issues/` — local snapshots of GitHub issues.
 - `context/wiki/` — local snapshots of the GitHub wiki.
