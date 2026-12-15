@@ -5,11 +5,7 @@ names where practical and add snapshot metadata to `snapshot.json` or an index.
 
 ## Snapshot status
 
-- Retrieved: `2026-09-01T03:33:43Z`
-- Repository setting: wiki enabled
-- Wiki Git repository: not initialized (`kshakirov/pg-ray.wiki.git` returned
-  “Repository not found”)
-- Imported pages: 0
-
-GitHub creates the wiki Git repository after its first page is published. Once a
-page exists, this directory can mirror the page Markdown and revision metadata.
+- Retrieved: `2026-12-15T05:41:36Z`
+- Source: [kshakirov/pg-ray Wiki Home](https://github.com/kshakirov/pg-ray/wiki/Home)
+- Wiki revision: `f0692afd98f6a84da674ad6fad8d75881ace1199`
+- Imported pages: 1 ([Home.md](Home.md))
